@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "941073966694",
+    "project_id": "novamusic-app",
+    "storage_bucket": "novamusic-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:941073966694:android:09cc1d2fbd041eba96efa7",
+        "android_client_info": {
+          "package_name": "com.example.test222"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "941073966694-99gih9p9ie77kmg5uq9eqgkktanihnid.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.test222",
+            "certificate_hash": "a2047d9a4fc3a9f790565aebc8c26d40b4bba3a9"
+          }
+        },
+        {
+          "client_id": "941073966694-m9jf29ur95pj515cle3763usbohu8i9u.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDEPRfbz2CF8DHITxbwVU1gQdBGstWJqRg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "941073966694-m9jf29ur95pj515cle3763usbohu8i9u.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "941073966694-u6uovkj8fv3rf5ecs1v3ls56jmu5kaf6.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.test222"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

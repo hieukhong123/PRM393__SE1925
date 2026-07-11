@@ -1,0 +1,25 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "novamusic-app",
+          "appId": "1:941073966694:android:09cc1d2fbd041eba96efa7",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "novamusic-app",
+          "configurations": {
+            "android": "1:941073966694:android:09cc1d2fbd041eba96efa7",
+            "ios": "1:941073966694:ios:1943b161b104d2cf96efa7"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}

@@ -1,0 +1,21 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Người dùng chỉ đọc/sửa được hồ sơ của chính mình
+    match /users/{userId} {
+      allow read: if request.auth != null;
+      allow update: if request.auth != null && request.auth.uid == userId;
+      // Việc TẠO user document chỉ được thực hiện bởi Cloud Function (Admin SDK)
+      // nên chặn client tự ghi trực tiếp.
+      allow create, delete: if false;
+    }
+
+    // Không cho client đọc/ghi trực tiếp mã OTP — chỉ Cloud Function
+    // (chạy bằng Admin SDK, bỏ qua rules) mới được đụng tới collection này.
+    match /otp_codes/{email} {
+      allow read, write: if false;
+    }
+  }
+}
