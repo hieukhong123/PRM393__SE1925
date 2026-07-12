@@ -111,21 +111,17 @@ class HomeScreen extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                onTap: () async {
-                  // Nạp cả danh sách hiện tại vào hàng đợi, bắt đầu phát từ
-                  // đúng bài hát vừa chọn (initialIndex = index) rồi mở
-                  // PlayerScreen để xem chi tiết + lyrics.
-                  await AudioPlayerService.instance.loadQueue(
-                    songs,
-                    initialIndex: index,
-                  );
-                  if (context.mounted) {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const PlayerScreen()),
-                    );
-                  }
-                },
+                onTap: () {
+                // Chỉ nạp danh sách hiện tại vào hàng đợi và bắt đầu phát
+                // từ đúng bài hát vừa chọn (initialIndex = index).
+                // Không điều hướng sang PlayerScreen nữa — người dùng sẽ
+                // thấy MiniPlayerBar xuất hiện ở đáy màn hình và có thể tự
+                // bấm vào đó để mở PlayerScreen nếu muốn.
+                AudioPlayerService.instance.loadQueue(
+                  songs,
+                  initialIndex: index,
+                );
+              },
               );
             },
           );

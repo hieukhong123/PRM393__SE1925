@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import 'firebase_options.dart'; // file đã có sẵn trong project của bạn (do flutterfire configure sinh ra)
+import 'screens/main_shell.dart';
 import 'screens/home_screen.dart';
 import 'screens/welcome_screen.dart';
 import 'services/auth_service.dart';
@@ -46,7 +47,7 @@ class AuthGate extends StatelessWidget {
         }
         if (snapshot.hasData) {
           final user = snapshot.data!;
-          return HomeScreen(user: user);
+          return MainShell(user: user);
         }
         return const WelcomeScreen();
       },
