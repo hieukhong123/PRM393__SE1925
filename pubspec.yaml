@@ -21,6 +21,8 @@ dependencies:
 
   # === CẤU HÌNH MUSIC PLAYER (audio_player_service, player_screen, lyrics_view) ===
   just_audio: ^0.9.42          # phát audio (AudioPlayerService)
+  just_audio_background: ^0.0.1-beta.13  # chạy nhạc nền + media control trên notification (main.dart)
+  audio_service: ^0.18.15      # class MediaItem - bắt buộc phải gắn cho mỗi AudioSource khi dùng just_audio_background (AudioPlayerService)
   rxdart: ^0.28.0              # BehaviorSubject + Rx.combineLatest3 (PositionData)
   scrollable_positioned_list: ^0.3.8  # auto-scroll lyric (LyricsView)
   cached_network_image: ^3.4.1        # ảnh bìa album, có cache (PlayerScreen)

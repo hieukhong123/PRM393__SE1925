@@ -101,6 +101,43 @@ class AuthService {
     return _auth.sendPasswordResetEmail(email: email.trim());
   }
 
+  // ---------------------------------------------------------------------
+  // HỒ SƠ NGƯỜI DÙNG — dùng cho Profile/Account Screen
+  // ---------------------------------------------------------------------
+
+  /// Đổi tên hiển thị: cập nhật cả FirebaseAuth và document Firestore
+  /// `users/{uid}` để 2 nguồn dữ liệu luôn đồng bộ.
+  Future<void> updateDisplayName(String newName) async {
+    final user = _auth.currentUser;
+    if (user == null) throw Exception('Chưa đăng nhập.');
+
+    final trimmedName = newName.trim();
+    if (trimmedName.isEmpty) throw Exception('Tên hiển thị không được để trống.');
+
+    await user.updateDisplayName(trimmedName);
+    await _db.collection('users').doc(user.uid).update({'username': trimmedName});
+  }
+
+  /// Đổi mật khẩu an toàn: Firebase yêu cầu xác thực lại (reauthenticate)
+  /// bằng mật khẩu hiện tại trước khi cho phép đổi sang mật khẩu mới,
+  /// tránh trường hợp phiên đăng nhập cũ bị lợi dụng để chiếm tài khoản.
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final user = _auth.currentUser;
+    if (user == null || user.email == null) {
+      throw Exception('Chưa đăng nhập hoặc tài khoản không dùng email/mật khẩu.');
+    }
+
+    final credential = EmailAuthProvider.credential(
+      email: user.email!,
+      password: currentPassword,
+    );
+    await user.reauthenticateWithCredential(credential);
+    await user.updatePassword(newPassword);
+  }
+
   /// Dịch mã lỗi FirebaseAuthException sang tiếng Việt dễ hiểu cho UI.
   String mapAuthErrorCode(String code) {
     switch (code) {

@@ -6,6 +6,7 @@ import '../utils/app_theme.dart';
 import '../widgets/app_text_field.dart';
 import '../widgets/pill_button.dart';
 import 'forgot_password_screen.dart';
+import 'home_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -23,6 +24,15 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
   bool _isLoading = false;
   String? _errorText;
+
+  /// Xoá sạch stack Welcome/Login hiện tại rồi đặt HomeScreen làm route mới
+  /// — người dùng bấm nút back ở Home sẽ không quay lại được màn đăng nhập.
+  void _goToHome() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const HomeScreen()),
+      (route) => false,
+    );
+  }
 
   @override
   void dispose() {
@@ -44,7 +54,7 @@ class _LoginScreenState extends State<LoginScreen> {
         email: _emailController.text,
         password: _passwordController.text,
       );
-      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+      if (mounted) _goToHome();
     } on FirebaseAuthException catch (e) {
       setState(() => _errorText = AuthService.instance.mapAuthErrorCode(e.code));
     } catch (e) {
@@ -62,7 +72,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final result = await AuthService.instance.signInWithGoogle();
       if (result != null && mounted) {
-        Navigator.of(context).popUntil((route) => route.isFirst);
+        _goToHome();
       }
     } catch (e) {
       setState(() => _errorText = 'Đăng nhập Google thất bại, vui lòng thử lại.');

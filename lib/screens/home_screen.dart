@@ -1,131 +1,396 @@
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../models/album_model.dart';
 import '../models/song_model.dart';
 import '../services/audio_player_service.dart';
 import '../services/auth_service.dart';
+import '../services/home_service.dart';
 import '../utils/app_theme.dart';
+import '../widgets/album_card.dart';
+import '../widgets/bottom_nav_bar.dart';
+import '../widgets/mini_player_bar.dart';
+import '../widgets/recent_track_tile.dart';
+import '../widgets/song_grid_card.dart';
 import 'player_screen.dart';
+import 'profile_screen.dart';
+import 'search_screen.dart';
 
-/// Màn hình chính sau khi đăng nhập thành công (Home / UC-01).
-///
-/// Hiện tại chỉ hiển thị danh sách bài hát lấy từ collection `songs` trên
-/// Firestore. Khi người dùng chạm vào 1 bài hát, cả danh sách sẽ được nạp
-/// vào [AudioPlayerService] làm hàng đợi phát, sau đó mở [PlayerScreen].
-///
-/// TODO: thay bằng giao diện Home thật (banner, playlist gợi ý...) khi có
-/// thiết kế chi tiết hơn.
-class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.user});
+enum _HomeFilter { all, music }
 
-  final User user;
+/// Trang chủ (Home) — hiển thị:
+/// - Thanh trên cùng: avatar user (bấm vào mở Hồ sơ/Tài khoản) + bộ lọc
+///   "Tất cả / Nhạc"
+/// - "Nội dung bạn hay nghe gần đây": danh sách dọc các bài hát gần đây
+/// - "Album và đĩa đơn nổi tiếng": card cuộn ngang
+/// - "Tất cả bài hát": lưới toàn bộ bài hát từ collection `songs`
+/// - "Gần đây": lưới ảnh nhỏ cuộn ngang + nút "Hiện tất cả"
+/// - Thanh điều hướng dưới cùng (4 tab: Trang chủ/Tìm kiếm/Thư viện/Tạo)
+///
+/// Toàn bộ dữ liệu lấy qua Stream từ [HomeService], không tự query
+/// Firestore trực tiếp trong widget (giữ đúng Clean Architecture).
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final HomeService _homeService = HomeService.instance;
+  final AudioPlayerService _audioService = AudioPlayerService.instance;
+
+  _HomeFilter _selectedFilter = _HomeFilter.all;
+  int _bottomNavIndex = 0;
+
+  String? get _uid => AuthService.instance.currentUser?.uid;
+
+  String get _avatarLetter {
+    final user = AuthService.instance.currentUser;
+    final name = user?.displayName ?? user?.email ?? 'K';
+    return name.isNotEmpty ? name[0].toUpperCase() : 'K';
+  }
+
+  /// Bấm vào 1 bài hát: nạp toàn bộ list hiện tại vào hàng đợi phát nhạc,
+  /// ghi lại lịch sử "đã nghe", rồi mở Player Screen.
+  Future<void> _playSong(List<SongModel> queue, int index) async {
+    await _audioService.loadQueue(queue, initialIndex: index);
+    final uid = _uid;
+    if (uid != null) {
+      await _homeService.markSongAsPlayed(uid, queue[index]);
+    }
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const PlayerScreen()),
+    );
+  }
+
+  void _onBottomNavTap(int index) {
+    if (index == 0) {
+      setState(() => _bottomNavIndex = index);
+      return;
+    }
+    if (index == 1) {
+      // Không cần setState đổi _bottomNavIndex vì Search Screen mở dạng
+      // trang riêng (push) rồi quay lại Trang chủ khi bấm back.
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const SearchScreen()),
+      );
+      return;
+    }
+    // Thư viện / Tạo sẽ được code ở màn hình riêng — hiện tại chỉ báo cho
+    // người dùng biết đang phát triển.
+    setState(() => _bottomNavIndex = index);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Tính năng đang được phát triển')),
+    );
+  }
+
+  void _openProfile() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const ProfileScreen()),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final uid = _uid;
+
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        elevation: 0,
-        title: Text(
-          'Xin chào, ${user.displayName ?? user.email ?? ''}',
-          style: AppTextStyles.heading.copyWith(fontSize: 18),
-          overflow: TextOverflow.ellipsis,
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout, color: AppColors.textPrimary),
-            onPressed: () => AuthService.instance.signOut(),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const MiniPlayerBar(),
+          BottomNavBar(
+            currentIndex: _bottomNavIndex,
+            onTap: _onBottomNavTap,
           ),
         ],
       ),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        // Đổi tên collection nếu project của bạn đặt khác 'songs'.
-        stream: FirebaseFirestore.instance.collection('songs').snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(color: AppColors.primaryGreen),
-            );
-          }
-          if (snapshot.hasError) {
-            return Center(
+      body: SafeArea(
+        child: RefreshIndicator(
+          color: AppColors.primaryGreen,
+          backgroundColor: AppColors.surface,
+          onRefresh: () async => setState(() {}),
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              _buildTopBar(),
+              const SizedBox(height: 20),
+              if (_selectedFilter == _HomeFilter.music) ...[
+                // Tab "Nhạc" -> CHỈ hiện danh sách toàn bộ bài hát, không
+                // hiện các section khác (nghe gần đây / album / gần đây).
+                _buildAllSongsGrid(),
+              ] else ...[
+                _buildSectionTitle('Nội dung bạn hay nghe gần đây'),
+                const SizedBox(height: 8),
+                _buildRecentlyPlayedList(uid),
+                const SizedBox(height: 28),
+                _buildSectionTitle('Album và đĩa đơn nổi tiếng'),
+                const SizedBox(height: 12),
+                _buildFeaturedAlbumsRow(),
+                const SizedBox(height: 28),
+                _buildSectionTitle('Tất cả bài hát'),
+                const SizedBox(height: 12),
+                _buildAllSongsGrid(),
+                const SizedBox(height: 28),
+                _buildSectionTitle('Gần đây', trailing: 'Hiện tất cả'),
+                const SizedBox(height: 12),
+                _buildRecentGridRow(uid),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // --------------------------- THANH TRÊN CÙNG ---------------------------
+
+  Widget _buildTopBar() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: _openProfile,
+            child: CircleAvatar(
+              radius: 18,
+              backgroundColor: AppColors.primaryGreen,
               child: Text(
-                'Không tải được danh sách bài hát.',
-                style: AppTextStyles.subtitle,
+                _avatarLetter,
+                style: const TextStyle(
+                  color: Colors.black,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
               ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _buildFilterChip('Tất cả', _HomeFilter.all),
+                  const SizedBox(width: 8),
+                  _buildFilterChip('Nhạc', _HomeFilter.music),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterChip(String label, _HomeFilter value) {
+    final isSelected = _selectedFilter == value;
+    return ChoiceChip(
+      label: Text(label),
+      selected: isSelected,
+      onSelected: (_) => setState(() => _selectedFilter = value),
+      showCheckmark: false,
+      labelStyle: TextStyle(
+        color: isSelected ? Colors.black : AppColors.textPrimary,
+        fontWeight: FontWeight.w700,
+        fontSize: 14,
+      ),
+      backgroundColor: AppColors.surface,
+      selectedColor: AppColors.primaryGreen,
+      shape: StadiumBorder(
+        side: BorderSide(color: isSelected ? AppColors.primaryGreen : AppColors.border),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+    );
+  }
+
+  Widget _buildSectionTitle(String title, {String? trailing}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(title, style: AppTextStyles.heading.copyWith(fontSize: 20)),
+          if (trailing != null)
+            TextButton(
+              onPressed: () {},
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              child: Text(trailing, style: AppTextStyles.link.copyWith(color: AppColors.textSecondary)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ------------------- NỘI DUNG BẠN HAY NGHE GẦN ĐÂY -------------------
+
+  Widget _buildRecentlyPlayedList(String? uid) {
+    if (uid == null) return const SizedBox.shrink();
+
+    return StreamBuilder<List<SongModel>>(
+      stream: _homeService.recentlyPlayedStream(uid),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Center(child: CircularProgressIndicator(color: AppColors.primaryGreen)),
+          );
+        }
+        final songs = snapshot.data!;
+        if (songs.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Text('Bạn chưa nghe bài hát nào gần đây', style: AppTextStyles.subtitle),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            children: List.generate(songs.length, (index) {
+              return RecentTrackTile(
+                song: songs[index],
+                onTap: () => _playSong(songs, index),
+                onMoreTap: () {},
+              );
+            }),
+          ),
+        );
+      },
+    );
+  }
+
+  // ------------------- ALBUM VÀ ĐĨA ĐƠN NỔI TIẾNG -------------------
+
+  Widget _buildFeaturedAlbumsRow() {
+    return SizedBox(
+      height: 240,
+      child: StreamBuilder<List<AlbumModel>>(
+        stream: _homeService.featuredAlbumsStream(),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator(color: AppColors.primaryGreen));
+          }
+          final albums = snapshot.data!;
+          if (albums.isEmpty) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Text('Chưa có album nào', style: AppTextStyles.subtitle),
             );
           }
-
-          final docs = snapshot.data?.docs ?? [];
-          if (docs.isEmpty) {
-            return const Center(
-              child: Text('Chưa có bài hát nào.', style: AppTextStyles.subtitle),
-            );
-          }
-
-          final songs = docs.map(SongModel.fromFirestore).toList();
-
           return ListView.separated(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: albums.length,
+            separatorBuilder: (context, index) => const SizedBox(width: 16),
+            itemBuilder: (context, index) {
+              final album = albums[index];
+              return AlbumCard(
+                album: album,
+                onTap: () {
+                  // TODO: điều hướng sang màn hình chi tiết Album/EP.
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  // ------------------------------- TẤT CẢ BÀI HÁT -------------------------------
+
+  /// Lưới toàn bộ bài hát lấy từ collection `songs`. Hiển thị khi filter
+  /// đang chọn là "Tất cả" hoặc "Nhạc" — vì đã bỏ tab "Podcast" nên thực
+  /// chất 2 filter còn lại đều hiển thị cùng 1 nguồn dữ liệu nhạc, giữ lại
+  /// state `_selectedFilter` để dễ mở rộng sau này (ví dụ thêm lại Podcast
+  /// hoặc thêm filter khác mà không cần đổi cấu trúc).
+  Widget _buildAllSongsGrid() {
+    return StreamBuilder<List<SongModel>>(
+      stream: _homeService.allSongsStream(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Center(child: CircularProgressIndicator(color: AppColors.primaryGreen)),
+          );
+        }
+        final songs = snapshot.data!;
+        if (songs.isEmpty) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Text('Chưa có bài hát nào trong thư viện', style: AppTextStyles.subtitle),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
             itemCount: songs.length,
-            separatorBuilder: (_, __) => const Divider(
-              color: AppColors.border,
-              height: 1,
-              indent: 72,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 16,
+              crossAxisSpacing: 16,
+              childAspectRatio: 0.72,
             ),
             itemBuilder: (context, index) {
+              return SongGridCard(
+                song: songs[index],
+                onTap: () => _playSong(songs, index),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  // ------------------------------- GẦN ĐÂY -------------------------------
+
+  Widget _buildRecentGridRow(String? uid) {
+    if (uid == null) return const SizedBox.shrink();
+
+    return SizedBox(
+      height: 120,
+      child: StreamBuilder<List<SongModel>>(
+        stream: _homeService.recentlyPlayedStream(uid, limit: 8),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator(color: AppColors.primaryGreen));
+          }
+          final songs = snapshot.data!;
+          if (songs.isEmpty) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Text('Chưa có nội dung gần đây', style: AppTextStyles.subtitle),
+            );
+          }
+          return ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: songs.length,
+            separatorBuilder: (context, index) => const SizedBox(width: 12),
+            itemBuilder: (context, index) {
               final song = songs[index];
-              return ListTile(
-                leading: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: CachedNetworkImage(
-                    imageUrl: song.coverUrl,
-                    width: 48,
-                    height: 48,
+              return GestureDetector(
+                onTap: () => _playSong(songs, index),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.network(
+                    song.coverUrl,
+                    width: 120,
+                    height: 120,
                     fit: BoxFit.cover,
-                    placeholder: (context, url) => Container(
-                      width: 48,
-                      height: 48,
-                      color: AppColors.surface,
-                    ),
-                    errorWidget: (context, url, error) => Container(
-                      width: 48,
-                      height: 48,
+                    errorBuilder: (context, error, stack) => Container(
+                      width: 120,
+                      height: 120,
                       color: AppColors.surface,
                       child: const Icon(Icons.music_note, color: AppColors.textSecondary),
                     ),
                   ),
                 ),
-                title: Text(
-                  song.title,
-                  style: AppTextStyles.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  song.artist,
-                  style: AppTextStyles.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                onTap: () async {
-                  // Nạp cả danh sách hiện tại vào hàng đợi, bắt đầu phát từ
-                  // đúng bài hát vừa chọn (initialIndex = index) rồi mở
-                  // PlayerScreen để xem chi tiết + lyrics.
-                  await AudioPlayerService.instance.loadQueue(
-                    songs,
-                    initialIndex: index,
-                  );
-                  if (context.mounted) {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const PlayerScreen()),
-                    );
-                  }
-                },
               );
             },
           );
