@@ -148,6 +148,16 @@ class MiniPlayerBar extends StatelessWidget {
               ],
             ),
           ),
+          IconButton(
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            icon: const Icon(
+              Icons.skip_previous,
+              color: AppColors.textPrimary,
+              size: 26,
+            ),
+            onPressed: audioService.playPreviousSong,
+          ),
           StreamBuilder<bool>(
             stream: audioService.playingStream,
             builder: (context, snapshot) {
