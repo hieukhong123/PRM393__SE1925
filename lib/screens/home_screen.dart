@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
 
 import '../models/album_model.dart';
+import '../models/artist_model.dart';
 import '../models/song_model.dart';
+import '../services/artist_service.dart';
 import '../services/audio_player_service.dart';
 import '../services/auth_service.dart';
 import '../services/home_service.dart';
 import '../utils/app_theme.dart';
 import '../widgets/album_card.dart';
+import '../widgets/artist_circle_card.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/mini_player_bar.dart';
 import '../widgets/recent_track_tile.dart';
 import '../widgets/song_grid_card.dart';
+import 'album_detail_screen.dart';
+import 'artist_detail_screen.dart';
 import 'player_screen.dart';
 import 'profile_screen.dart';
 import 'search_screen.dart';
@@ -37,6 +42,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final HomeService _homeService = HomeService.instance;
+  final ArtistService _artistService = ArtistService.instance;
   final AudioPlayerService _audioService = AudioPlayerService.instance;
 
   _HomeFilter _selectedFilter = _HomeFilter.all;
@@ -125,6 +131,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 _buildSectionTitle('Nội dung bạn hay nghe gần đây'),
                 const SizedBox(height: 8),
                 _buildRecentlyPlayedList(uid),
+                const SizedBox(height: 28),
+                _buildSectionTitle('Nghệ sĩ phổ biến'),
+                const SizedBox(height: 12),
+                _buildPopularArtistsRow(),
                 const SizedBox(height: 28),
                 _buildSectionTitle('Album và đĩa đơn nổi tiếng'),
                 const SizedBox(height: 12),
@@ -261,6 +271,46 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // ------------------------------- NGHỆ SĨ PHỔ BIẾN -------------------------------
+
+  Widget _buildPopularArtistsRow() {
+    return SizedBox(
+      height: 150,
+      child: StreamBuilder<List<ArtistModel>>(
+        stream: _artistService.popularArtistsStream(),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator(color: AppColors.primaryGreen));
+          }
+          final artists = snapshot.data!;
+          if (artists.isEmpty) {
+            return const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Text('Chưa có nghệ sĩ nào', style: AppTextStyles.subtitle),
+            );
+          }
+          return ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: artists.length,
+            separatorBuilder: (context, index) => const SizedBox(width: 16),
+            itemBuilder: (context, index) {
+              final artist = artists[index];
+              return ArtistCircleCard(
+                artist: artist,
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => ArtistDetailScreen(artist: artist)),
+                  );
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
   // ------------------- ALBUM VÀ ĐĨA ĐƠN NỔI TIẾNG -------------------
 
   Widget _buildFeaturedAlbumsRow() {
@@ -289,7 +339,9 @@ class _HomeScreenState extends State<HomeScreen> {
               return AlbumCard(
                 album: album,
                 onTap: () {
-                  // TODO: điều hướng sang màn hình chi tiết Album/EP.
+                  Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => AlbumDetailScreen(album: album)),
+                  );
                 },
               );
             },

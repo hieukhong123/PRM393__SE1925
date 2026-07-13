@@ -77,6 +77,16 @@ class HomeService {
     }).toList();
   }
 
+  /// Danh sách bài hát thuộc về 1 album, dùng ở AlbumDetailScreen.
+  Stream<List<SongModel>> songsByAlbumStream(String albumId, {int limit = 50}) {
+    return _db
+        .collection('songs')
+        .where('albumId', isEqualTo: albumId)
+        .limit(limit)
+        .snapshots()
+        .map((snap) => snap.docs.map(SongModel.fromFirestore).toList());
+  }
+
   /// Ghi lại lịch sử nghe nhạc mỗi khi user bấm phát 1 bài — để lần sau
   /// section "Nội dung bạn hay nghe gần đây" và "Gần đây" luôn cập nhật.
   Future<void> markSongAsPlayed(String uid, SongModel song) {
