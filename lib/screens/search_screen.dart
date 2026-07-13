@@ -10,7 +10,9 @@ import '../utils/app_theme.dart';
 import '../widgets/bottom_nav_bar.dart';
 import '../widgets/mini_player_bar.dart';
 import '../widgets/recent_track_tile.dart';
+import 'create_playlist_screen.dart';
 import 'home_screen.dart';
+import 'library_screen.dart';
 import 'player_screen.dart';
 
 /// Màn hình Tìm kiếm.
@@ -104,9 +106,13 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
 
-    // Thư viện / Tạo chưa có màn hình riêng -> báo đang phát triển.
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Tính năng đang được phát triển')),
+    if (index == 2) {
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LibraryScreen()));
+      return;
+    }
+    // index == 3: Tạo danh sách phát -> mở dạng fullscreen dialog.
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const CreatePlaylistScreen(), fullscreenDialog: true),
     );
   }
 

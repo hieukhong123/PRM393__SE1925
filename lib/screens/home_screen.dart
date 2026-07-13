@@ -16,6 +16,8 @@ import '../widgets/recent_track_tile.dart';
 import '../widgets/song_grid_card.dart';
 import 'album_detail_screen.dart';
 import 'artist_detail_screen.dart';
+import 'create_playlist_screen.dart';
+import 'library_screen.dart';
 import 'player_screen.dart';
 import 'profile_screen.dart';
 import 'search_screen.dart';
@@ -83,11 +85,18 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       return;
     }
-    // Thư viện / Tạo sẽ được code ở màn hình riêng — hiện tại chỉ báo cho
-    // người dùng biết đang phát triển.
-    setState(() => _bottomNavIndex = index);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Tính năng đang được phát triển')),
+    if (index == 2) {
+      // Thư viện cũng mở dạng trang riêng, tự quản lý currentIndex = 2
+      // trên BottomNavBar của chính nó.
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const LibraryScreen()),
+      );
+      return;
+    }
+    // index == 3: Tạo danh sách phát -> mở dạng fullscreen dialog (giống
+    // ảnh mẫu, không có thanh điều hướng dưới ở màn hình này).
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const CreatePlaylistScreen(), fullscreenDialog: true),
     );
   }
 
