@@ -91,14 +91,17 @@ class _AddSongsToPlaylistSheetState extends State<AddSongsToPlaylistSheet> {
               const SizedBox(height: 16),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    _buildTabChip('Bài hát đề xuất', _AddSongsTab.suggested),
-                    const SizedBox(width: 8),
-                    _buildTabChip('Tập được đề xuất', _AddSongsTab.episodes),
-                    const SizedBox(width: 8),
-                    _buildTabChip('Mới phát gần đây', _AddSongsTab.recentlyPlayed),
-                  ],
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildTabChip('Bài hát đề xuất', _AddSongsTab.suggested),
+                      const SizedBox(width: 8),
+                      _buildTabChip('Tập được đề xuất', _AddSongsTab.episodes),
+                      const SizedBox(width: 8),
+                      _buildTabChip('Mới phát gần đây', _AddSongsTab.recentlyPlayed),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 12),
