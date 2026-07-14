@@ -3,19 +3,104 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Người dùng chỉ đọc/sửa được hồ sơ của chính mình
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Caller must have role == 'admin' on their own users/{uid} doc.
+    function callerIsAdmin() {
+      return isSignedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Self-updates cannot escalate privileges (UC-11/12).
+    function selfProfileOnly() {
+      return !request.resource.data.diff(resource.data)
+        .affectedKeys()
+        .hasAny(['role', 'isBanned']);
+    }
+
+    // users/{userId}
+    // - Any signed-in user: read (needed for admin list + profiles)
+    // - Self: create first profile as role user / not banned (AuthService)
+    // - Self: update profile fields only (not role / isBanned)
+    // - Admin: update other users (ban, change role user↔admin)
     match /users/{userId} {
-      allow read: if request.auth != null;
-      allow update: if request.auth != null && request.auth.uid == userId;
-      // Việc TẠO user document chỉ được thực hiện bởi Cloud Function (Admin SDK)
-      // nên chặn client tự ghi trực tiếp.
-      allow create, delete: if false;
+      allow read: if isSignedIn();
+
+      allow create: if isSelf(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.role == 'user'
+        && request.resource.data.isBanned == false;
+
+      allow update: if (isSelf(userId) && selfProfileOnly())
+        || (callerIsAdmin() && request.auth.uid != userId);
+
+      allow delete: if false;
+
+      // Subcollections (playlists, recently_played, …) — owner write,
+      // owner + admin read (UC-12 detail sections).
+      match /{subcollection}/{docId} {
+        allow read: if isSelf(userId) || callerIsAdmin();
+        allow write: if isSelf(userId);
+
+        match /{nested=**} {
+          allow read: if isSelf(userId) || callerIsAdmin();
+          allow write: if isSelf(userId);
+        }
+      }
     }
 
     // Không cho client đọc/ghi trực tiếp mã OTP — chỉ Cloud Function
     // (chạy bằng Admin SDK, bỏ qua rules) mới được đụng tới collection này.
     match /otp_codes/{email} {
       allow read, write: if false;
+    }
+
+    // Catalog — signed-in read; admin write.
+    // User may create own pending artist application (UC-15 self-apply).
+    // Pending applications are locked after submit (admin-only update).
+    match /songs/{songId} {
+      allow read: if isSignedIn();
+      allow write: if callerIsAdmin();
+    }
+    match /albums/{albumId} {
+      allow read: if isSignedIn();
+      allow write: if callerIsAdmin();
+    }
+    match /artists/{artistId} {
+      allow read: if isSignedIn();
+
+      allow create: if callerIsAdmin()
+        || (isSignedIn()
+            && request.resource.data.linkedUserId == request.auth.uid
+            && request.resource.data.status == 'pending'
+            && request.resource.data.isVerified == false
+            && request.resource.data.allowUploads == false);
+
+      allow update: if callerIsAdmin()
+        || (isSignedIn()
+            && resource.data.linkedUserId == request.auth.uid
+            && resource.data.status == 'pending'
+            && request.resource.data.status == 'pending'
+            && request.resource.data.linkedUserId == request.auth.uid
+            && request.resource.data.stageName == resource.data.stageName
+            && request.resource.data.isVerified == false
+            && request.resource.data.allowUploads == false
+            && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['avatarUrl', 'bannerUrl', 'updatedAt']));
+
+      allow delete: if callerIsAdmin();
+    }
+
+    // UC-13c — admin editorial playlists (Home banner).
+    match /editorials/{editorialId} {
+      allow read: if isSignedIn();
+      allow write: if callerIsAdmin();
     }
   }
 }

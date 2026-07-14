@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../utils/app_theme.dart';
 import '../widgets/app_text_field.dart';
+import '../widgets/ban_session_watcher.dart';
 import '../widgets/pill_button.dart';
+import 'admin/admin_shell.dart';
 import 'forgot_password_screen.dart';
 import 'home_screen.dart';
 import 'register_screen.dart';
@@ -25,11 +27,23 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
   String? _errorText;
 
-  /// Xoá sạch stack Welcome/Login hiện tại rồi đặt HomeScreen làm route mới
-  /// — người dùng bấm nút back ở Home sẽ không quay lại được màn đăng nhập.
-  void _goToHome() {
+  /// Xoá stack Welcome/Login rồi vào AdminShell hoặc Home theo role Firestore.
+  Future<void> _goAfterLogin() async {
+    final profile = await AuthService.instance.fetchAppUser();
+    if (!mounted) return;
+    if (profile != null && profile.isBanned) {
+      await AuthService.instance.signOut();
+      if (!mounted) return;
+      setState(() => _errorText = 'Tài khoản này đã bị khóa.');
+      return;
+    }
+    final next = BanSessionWatcher(
+      child: profile != null && profile.role == 'admin'
+          ? AdminShell(admin: profile)
+          : const HomeScreen(),
+    );
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const HomeScreen()),
+      MaterialPageRoute(builder: (_) => next),
       (route) => false,
     );
   }
@@ -54,7 +68,7 @@ class _LoginScreenState extends State<LoginScreen> {
         email: _emailController.text,
         password: _passwordController.text,
       );
-      if (mounted) _goToHome();
+      if (mounted) await _goAfterLogin();
     } on FirebaseAuthException catch (e) {
       setState(() => _errorText = AuthService.instance.mapAuthErrorCode(e.code));
     } catch (e) {
@@ -72,7 +86,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final result = await AuthService.instance.signInWithGoogle();
       if (result != null && mounted) {
-        _goToHome();
+        await _goAfterLogin();
       }
     } catch (e) {
       setState(() => _errorText = 'Đăng nhập Google thất bại, vui lòng thử lại.');

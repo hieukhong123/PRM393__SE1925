@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../utils/app_theme.dart';
 import '../widgets/app_text_field.dart';
+import '../widgets/ban_session_watcher.dart';
 import '../widgets/pill_button.dart';
 import 'home_screen.dart';
 
@@ -27,7 +28,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   void _goToHome() {
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const HomeScreen()),
+      MaterialPageRoute(
+        builder: (_) => const BanSessionWatcher(child: HomeScreen()),
+      ),
       (route) => false,
     );
   }

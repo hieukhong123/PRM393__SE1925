@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../models/admin_artist.dart';
 import '../models/artist_model.dart';
 import '../models/song_model.dart';
 
@@ -13,14 +14,24 @@ class ArtistService {
 
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
-  /// "Nghệ sĩ phổ biến" ở Trang chủ — lấy từ collection gốc `artists`.
+  /// "Nghệ sĩ phổ biến" ở Trang chủ — chỉ status approved / legacy không có status.
   Stream<List<ArtistModel>> popularArtistsStream({int limit = 15}) {
     return _db
         .collection('artists')
         .orderBy('monthlyListeners', descending: true)
-        .limit(limit)
+        .limit(limit * 3)
         .snapshots()
-        .map((snap) => snap.docs.map(ArtistModel.fromFirestore).toList());
+        .map((snap) {
+      return snap.docs
+          .where(
+            (d) => ArtistApprovalStatusX.isPubliclyVisible(
+              d.data()['status'] as String?,
+            ),
+          )
+          .map(ArtistModel.fromFirestore)
+          .take(limit)
+          .toList();
+    });
   }
 
   /// Danh sách bài hát "Phổ biến" thuộc về 1 nghệ sĩ, dùng ở ArtistDetailScreen.
@@ -28,9 +39,20 @@ class ArtistService {
     return _db
         .collection('songs')
         .where('artistId', isEqualTo: artistId)
-        .limit(limit)
+        .limit(limit * 2)
         .snapshots()
-        .map((snap) => snap.docs.map(SongModel.fromFirestore).toList());
+        .map((snap) {
+      return snap.docs
+          .where((d) {
+            final status = d.data()['status'] as String?;
+            return status == null ||
+                status.isEmpty ||
+                status == 'approved';
+          })
+          .map(SongModel.fromFirestore)
+          .take(limit)
+          .toList();
+    });
   }
 
   /// Stream realtime: user hiện tại có đang follow nghệ sĩ này không —

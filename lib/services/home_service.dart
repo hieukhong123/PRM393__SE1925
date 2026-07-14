@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/album_model.dart';
+import '../models/content_item.dart';
 import '../models/song_model.dart';
 
 /// Tầng dữ liệu (Data/Service layer) riêng cho Trang chủ — tách biệt hoàn
@@ -10,6 +11,28 @@ class HomeService {
   static final HomeService instance = HomeService._internal();
 
   final FirebaseFirestore _db = FirebaseFirestore.instance;
+
+  bool _isApprovedDoc(Map<String, dynamic>? data) {
+    return ContentStatusX.isPubliclyVisible(data?['status'] as String?);
+  }
+
+  List<SongModel> _approvedSongs(
+    QuerySnapshot<Map<String, dynamic>> snap,
+  ) {
+    return snap.docs
+        .where((d) => _isApprovedDoc(d.data()))
+        .map(SongModel.fromFirestore)
+        .toList();
+  }
+
+  List<AlbumModel> _approvedAlbums(
+    QuerySnapshot<Map<String, dynamic>> snap,
+  ) {
+    return snap.docs
+        .where((d) => _isApprovedDoc(d.data()))
+        .map(AlbumModel.fromFirestore)
+        .toList();
+  }
 
   /// "Nội dung bạn hay nghe gần đây" — danh sách bài hát user đã phát gần
   /// nhất, lưu ở subcollection `users/{uid}/recently_played` (denormalized
@@ -25,50 +48,37 @@ class HomeService {
         .map((snap) => snap.docs.map(SongModel.fromFirestore).toList());
   }
 
-  /// "Album và đĩa đơn nổi tiếng" — lấy từ collection gốc `albums`.
+  /// "Album và đĩa đơn nổi tiếng" — lấy từ collection gốc `albums`
+  /// (chỉ status approved / legacy không có status).
   Stream<List<AlbumModel>> featuredAlbumsStream({int limit = 10}) {
     return _db
         .collection('albums')
         .orderBy('createdAt', descending: true)
-        .limit(limit)
+        .limit(limit * 3)
         .snapshots()
-        .map((snap) => snap.docs.map(AlbumModel.fromFirestore).toList());
+        .map((snap) => _approvedAlbums(snap).take(limit).toList());
   }
 
-  /// Toàn bộ bài hát trong collection `songs` — dùng cho section
-  /// "Tất cả bài hát" ở Trang chủ khi chọn filter "Tất cả" / "Nhạc".
+  /// Toàn bộ bài hát approved trong collection `songs`.
   Stream<List<SongModel>> allSongsStream({int limit = 50}) {
     return _db
         .collection('songs')
         .orderBy('title')
-        .limit(limit)
+        .limit(limit * 2)
         .snapshots()
-        .map((snap) => snap.docs.map(SongModel.fromFirestore).toList());
+        .map((snap) => _approvedSongs(snap).take(limit).toList());
   }
 
   /// Tìm bài hát theo tên bài HOẶC tên nghệ sĩ cho Search Screen.
   ///
   /// LƯU Ý KỸ THUẬT: Firestore không hỗ trợ full-text search / "contains"
-  /// ở tầng query (chỉ hỗ trợ prefix match "bắt đầu bằng", phân biệt hoa
-  /// thường tuyệt đối) — cách cũ dùng startAt/endAt trên `title` vì vậy
-  /// thường không ra kết quả nếu: gõ không đúng hoa/thường như dữ liệu gốc,
-  /// gõ từ ở giữa câu thay vì đầu câu, dữ liệu có khoảng trắng thừa ở đầu
-  /// (ví dụ title lưu là " Exit Sign" thay vì "Exit Sign"), hoặc muốn tìm
-  /// theo tên nghệ sĩ (`artist`) thay vì tên bài (`title`).
-  ///
-  /// Cách làm ở đây: tải danh sách bài hát về rồi lọc ở phía client bằng
-  /// `contains()` không phân biệt hoa/thường, khớp trên CẢ `title` lẫn
-  /// `artist`, có `trim()` để bỏ khoảng trắng thừa. Đơn giản, ra kết quả
-  /// đúng như người dùng mong đợi ở quy mô vài trăm bài hát. Nếu thư viện
-  /// nhạc phát triển lên tới hàng chục nghìn bài, nên chuyển sang dịch vụ
-  /// tìm kiếm chuyên dụng như Algolia hoặc Typesense để tránh tải hết dữ
-  /// liệu về mỗi lần tìm kiếm.
+  /// ở tầng query — tải candidate pool rồi lọc client-side.
   Future<List<SongModel>> searchSongs(String query, {int candidatePoolSize = 300}) async {
     final keyword = query.trim().toLowerCase();
     if (keyword.isEmpty) return [];
 
     final snapshot = await _db.collection('songs').limit(candidatePoolSize).get();
-    final allSongs = snapshot.docs.map(SongModel.fromFirestore).toList();
+    final allSongs = _approvedSongs(snapshot);
 
     return allSongs.where((song) {
       final title = song.title.trim().toLowerCase();
@@ -82,9 +92,37 @@ class HomeService {
     return _db
         .collection('songs')
         .where('albumId', isEqualTo: albumId)
-        .limit(limit)
+        .limit(limit * 2)
         .snapshots()
-        .map((snap) => snap.docs.map(SongModel.fromFirestore).toList());
+        .map((snap) => _approvedSongs(snap).take(limit).toList());
+  }
+
+  /// Editorial playlists bật Home banner (UC-13c).
+  Stream<List<EditorialPlaylist>> homeBannerEditorialsStream({int limit = 5}) {
+    return _db
+        .collection('editorials')
+        .snapshots()
+        .map((snap) {
+      final list = snap.docs
+          .map(EditorialPlaylist.fromFirestore)
+          .where((e) => e.publicOnHomeBanner)
+          .toList()
+        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      return list.take(limit).toList();
+    });
+  }
+
+  /// Load full SongModel list for editorial tracks (play queue).
+  Future<List<SongModel>> songsByIds(List<String> ids) async {
+    if (ids.isEmpty) return const [];
+    final songs = <SongModel>[];
+    for (final id in ids) {
+      final doc = await _db.collection('songs').doc(id).get();
+      if (!doc.exists) continue;
+      if (!_isApprovedDoc(doc.data())) continue;
+      songs.add(SongModel.fromFirestore(doc));
+    }
+    return songs;
   }
 
   /// Ghi lại lịch sử nghe nhạc mỗi khi user bấm phát 1 bài — để lần sau

@@ -24,7 +24,7 @@ class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
 
   late final List<Widget> _tabs = [
-    HomeScreen(user: widget.user),
+    const HomeScreen(),
     const _PlaceholderTab(
       icon: Icons.search,
       label: 'Tìm kiếm',

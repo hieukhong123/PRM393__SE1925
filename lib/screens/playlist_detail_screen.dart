@@ -24,9 +24,20 @@ import 'player_screen.dart';
 /// - Luôn hiện thêm "Các bài hát được đề xuất" bên dưới để có thể thêm
 ///   nhanh 1 bài mà không cần mở bottom sheet.
 class PlaylistDetailScreen extends StatefulWidget {
-  const PlaylistDetailScreen({super.key, required this.playlist});
+  const PlaylistDetailScreen({
+    super.key,
+    required this.playlist,
+    this.ownerUid,
+    this.readOnly = false,
+  });
 
   final PlaylistModel playlist;
+
+  /// Playlist owner; defaults to the signed-in user.
+  final String? ownerUid;
+
+  /// When true (admin viewing another user's playlist), hide edit actions.
+  final bool readOnly;
 
   @override
   State<PlaylistDetailScreen> createState() => _PlaylistDetailScreenState();
@@ -39,6 +50,10 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
 
   String? get _uid => AuthService.instance.currentUser?.uid;
 
+  String? get _ownerUid => widget.ownerUid ?? _uid;
+
+  bool get _canEdit => !widget.readOnly && _ownerUid != null && _ownerUid == _uid;
+
   Future<void> _playSong(List<SongModel> queue, int index) async {
     await _audioService.loadQueue(queue, initialIndex: index);
     final uid = _uid;
@@ -50,12 +65,13 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   }
 
   void _openAddSongsSheet() {
+    if (!_canEdit) return;
     AddSongsToPlaylistSheet.show(context, playlistId: widget.playlist.id);
   }
 
   Future<void> _renamePlaylist(String currentTitle) async {
-    final uid = _uid;
-    if (uid == null) return;
+    final uid = _ownerUid;
+    if (!_canEdit || uid == null) return;
     final controller = TextEditingController(text: currentTitle);
 
     final newTitle = await showDialog<String>(
@@ -93,7 +109,8 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   }
 
   void _showMoreMenu(SongModel song) {
-    final uid = _uid;
+    if (!_canEdit) return;
+    final uid = _ownerUid;
     showModalBottomSheet(
       context: context,
       backgroundColor: AppColors.surface,
@@ -121,13 +138,15 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final uid = _uid;
+    final ownerUid = _ownerUid;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: StreamBuilder<List<SongModel>>(
-          stream: uid == null ? const Stream.empty() : _libraryService.playlistSongsStream(uid, widget.playlist.id),
+          stream: ownerUid == null
+              ? const Stream.empty()
+              : _libraryService.playlistSongsStream(ownerUid, widget.playlist.id),
           builder: (context, playlistSnapshot) {
             final playlistSongs = playlistSnapshot.data ?? [];
             final addedIds = playlistSongs.map((s) => s.id).toSet();
@@ -135,7 +154,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
             return CustomScrollView(
               slivers: [
                 SliverToBoxAdapter(child: _buildHeader(playlistSongs)),
-                SliverToBoxAdapter(child: _buildAddButton()),
+                if (_canEdit) SliverToBoxAdapter(child: _buildAddButton()),
                 if (playlistSongs.isNotEmpty) ...[
                   SliverToBoxAdapter(child: _buildSectionTitle('Bài hát trong danh sách')),
                   SliverList(
@@ -146,7 +165,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                           index: index + 1,
                           song: song,
                           onTap: () => _playSong(playlistSongs, index),
-                          onMoreTap: () => _showMoreMenu(song),
+                          onMoreTap: _canEdit ? () => _showMoreMenu(song) : null,
                         );
                       },
                       childCount: playlistSongs.length,
@@ -154,40 +173,53 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                   ),
                   const SliverToBoxAdapter(child: SizedBox(height: 12)),
                 ],
-                SliverToBoxAdapter(child: _buildSectionTitle('Các bài hát được đề xuất')),
-                const SliverToBoxAdapter(child: SizedBox(height: 4)),
-                SliverToBoxAdapter(
-                  child: StreamBuilder<List<SongModel>>(
-                    stream: _homeService.allSongsStream(),
-                    builder: (context, suggestedSnapshot) {
-                      if (!suggestedSnapshot.hasData) {
-                        return const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 24),
-                          child: Center(child: CircularProgressIndicator(color: AppColors.primaryGreen)),
-                        );
-                      }
-                      final suggested = suggestedSnapshot.data!;
-                      if (suggested.isEmpty) {
-                        return const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 16),
-                          child: Text('Chưa có bài hát nào để gợi ý', style: AppTextStyles.subtitle),
-                        );
-                      }
-                      return Column(
-                        children: suggested.map((song) {
-                          return SuggestedSongRow(
-                            song: song,
-                            isAdded: addedIds.contains(song.id),
-                            onAddTap: () {
-                              if (uid == null) return;
-                              _libraryService.addSongToPlaylist(uid, widget.playlist.id, song);
-                            },
+                if (_canEdit) ...[
+                  SliverToBoxAdapter(child: _buildSectionTitle('Các bài hát được đề xuất')),
+                  const SliverToBoxAdapter(child: SizedBox(height: 4)),
+                  SliverToBoxAdapter(
+                    child: StreamBuilder<List<SongModel>>(
+                      stream: _homeService.allSongsStream(),
+                      builder: (context, suggestedSnapshot) {
+                        if (!suggestedSnapshot.hasData) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 24),
+                            child: Center(
+                              child: CircularProgressIndicator(
+                                color: AppColors.primaryGreen,
+                              ),
+                            ),
                           );
-                        }).toList(),
-                      );
-                    },
+                        }
+                        final suggested = suggestedSnapshot.data!;
+                        if (suggested.isEmpty) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 16),
+                            child: Text(
+                              'Chưa có bài hát nào để gợi ý',
+                              style: AppTextStyles.subtitle,
+                            ),
+                          );
+                        }
+                        return Column(
+                          children: suggested.map((song) {
+                            return SuggestedSongRow(
+                              song: song,
+                              isAdded: addedIds.contains(song.id),
+                              onAddTap: () {
+                                if (ownerUid == null) return;
+                                _libraryService.addSongToPlaylist(
+                                  ownerUid,
+                                  widget.playlist.id,
+                                  song,
+                                );
+                              },
+                            );
+                          }).toList(),
+                        );
+                      },
+                    ),
                   ),
-                ),
+                ],
                 const SliverToBoxAdapter(child: SizedBox(height: 24)),
               ],
             );
@@ -237,16 +269,17 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          OutlinedButton(
-                            onPressed: () => _renamePlaylist(widget.playlist.title),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.textPrimary,
-                              side: const BorderSide(color: AppColors.border),
-                              shape: const StadiumBorder(),
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                          if (_canEdit)
+                            OutlinedButton(
+                              onPressed: () => _renamePlaylist(widget.playlist.title),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.textPrimary,
+                                side: const BorderSide(color: AppColors.border),
+                                shape: const StadiumBorder(),
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                              ),
+                              child: const Text('Thay đổi', style: TextStyle(fontSize: 12)),
                             ),
-                            child: const Text('Thay đổi', style: TextStyle(fontSize: 12)),
-                          ),
                         ],
                       ),
                       const SizedBox(height: 8),
@@ -287,14 +320,16 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(
               children: [
-                IconButton(
-                  icon: const Icon(Icons.ios_share, color: AppColors.textPrimary),
-                  onPressed: () {},
-                ),
-                IconButton(
-                  icon: const Icon(Icons.more_horiz, color: AppColors.textPrimary),
-                  onPressed: () {},
-                ),
+                if (_canEdit) ...[
+                  IconButton(
+                    icon: const Icon(Icons.ios_share, color: AppColors.textPrimary),
+                    onPressed: () {},
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.more_horiz, color: AppColors.textPrimary),
+                    onPressed: () {},
+                  ),
+                ],
                 const Spacer(),
                 if (playlistSongs.isNotEmpty)
                   IconButton(

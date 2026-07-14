@@ -1,0 +1,76 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function callerIsAdmin() {
+      return isSignedIn()
+        && firestore.get(
+          /databases/(default)/documents/users/$(request.auth.uid)
+        ).data.role == 'admin';
+    }
+
+    // User avatars: users/{uid}/avatar.*
+    match /users/{userId}/{allPaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn()
+        && request.auth.uid == userId
+        && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    // UC-13 content covers + audio (admin only write).
+    match /content/{contentId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if callerIsAdmin()
+        && (
+          (
+            fileName.matches('cover\\..+')
+            && request.resource.size < 5 * 1024 * 1024
+            && request.resource.contentType.matches('image/.*')
+          )
+          || (
+            fileName.matches('audio\\..+')
+            && request.resource.size < 50 * 1024 * 1024
+            && (
+              request.resource.contentType.matches('audio/.*')
+              || request.resource.contentType == 'application/octet-stream'
+            )
+          )
+        );
+      allow delete: if callerIsAdmin();
+    }
+
+    // UC-13c editorial covers.
+    match /editorials/{editorialId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if callerIsAdmin()
+        && fileName.matches('cover\\..+')
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if callerIsAdmin();
+    }
+
+    // UC-15/16 artist avatar + banner (admin or linked applicant).
+    match /artists/{artistId}/{fileName} {
+      function isLinkedApplicant() {
+        return isSignedIn()
+          && firestore.get(
+            /databases/(default)/documents/artists/$(artistId)
+          ).data.linkedUserId == request.auth.uid;
+      }
+
+      allow read: if isSignedIn();
+      allow write: if (callerIsAdmin() || isLinkedApplicant())
+        && (
+          fileName.matches('avatar\\..+')
+          || fileName.matches('banner\\..+')
+        )
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if callerIsAdmin() || isLinkedApplicant();
+    }
+  }
+}

@@ -1,7 +1,9 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../models/album_model.dart';
 import '../models/artist_model.dart';
+import '../models/content_item.dart';
 import '../models/song_model.dart';
 import '../services/artist_service.dart';
 import '../services/audio_player_service.dart';
@@ -49,6 +51,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   _HomeFilter _selectedFilter = _HomeFilter.all;
   int _bottomNavIndex = 0;
+  String? _photoUrl;
 
   String? get _uid => AuthService.instance.currentUser?.uid;
 
@@ -56,6 +59,25 @@ class _HomeScreenState extends State<HomeScreen> {
     final user = AuthService.instance.currentUser;
     final name = user?.displayName ?? user?.email ?? 'K';
     return name.isNotEmpty ? name[0].toUpperCase() : 'K';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPhotoUrl();
+  }
+
+  /// Ưu tiên Firestore `photoUrl` (Cloudinary / Storage), fallback Auth.
+  Future<void> _loadPhotoUrl() async {
+    final authUrl = AuthService.instance.currentUser?.photoURL;
+    final appUser = await AuthService.instance.fetchAppUser();
+    if (!mounted) return;
+    final firestoreUrl = appUser?.photoUrl;
+    setState(() {
+      _photoUrl = (firestoreUrl != null && firestoreUrl.isNotEmpty)
+          ? firestoreUrl
+          : (authUrl != null && authUrl.isNotEmpty ? authUrl : null);
+    });
   }
 
   /// Bấm vào 1 bài hát: nạp toàn bộ list hiện tại vào hàng đợi phát nhạc,
@@ -100,10 +122,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _openProfile() {
-    Navigator.of(context).push(
+  Future<void> _openProfile() async {
+    await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const ProfileScreen()),
     );
+    await _loadPhotoUrl();
   }
 
   @override
@@ -140,6 +163,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 _buildSectionTitle('Nội dung bạn hay nghe gần đây'),
                 const SizedBox(height: 8),
                 _buildRecentlyPlayedList(uid),
+                _buildEditorialBannerSection(),
                 const SizedBox(height: 28),
                 _buildSectionTitle('Nghệ sĩ phổ biến'),
                 const SizedBox(height: 12),
@@ -176,14 +200,18 @@ class _HomeScreenState extends State<HomeScreen> {
             child: CircleAvatar(
               radius: 18,
               backgroundColor: AppColors.primaryGreen,
-              child: Text(
-                _avatarLetter,
-                style: const TextStyle(
-                  color: Colors.black,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                ),
-              ),
+              backgroundImage:
+                  _photoUrl != null ? NetworkImage(_photoUrl!) : null,
+              child: _photoUrl == null
+                  ? Text(
+                      _avatarLetter,
+                      style: const TextStyle(
+                        color: Colors.black,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    )
+                  : null,
             ),
           ),
           const SizedBox(width: 12),
@@ -240,6 +268,135 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
         ],
       ),
+    );
+  }
+
+  // ------------------- EDITORIAL HOME BANNER (UC-13c) -------------------
+
+  Widget _buildEditorialBannerSection() {
+    return StreamBuilder<List<EditorialPlaylist>>(
+      stream: _homeService.homeBannerEditorialsStream(),
+      builder: (context, snapshot) {
+        if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          return const SizedBox.shrink();
+        }
+        final editorials = snapshot.data!;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 28),
+            _buildSectionTitle('Danh sách chọn lọc'),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 168,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: editorials.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (context, index) {
+                  final editorial = editorials[index];
+                  return _EditorialBannerCard(
+                    editorial: editorial,
+                    onTap: () => _openEditorialSheet(editorial),
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _openEditorialSheet(EditorialPlaylist editorial) async {
+    final ids = editorial.tracks.map((t) => t.id).toList();
+    final songs = await _homeService.songsByIds(ids);
+    if (!mounted) return;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  editorial.title,
+                  style: AppTextStyles.heading.copyWith(fontSize: 18),
+                ),
+                if (editorial.description.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    editorial.description,
+                    style: AppTextStyles.subtitle,
+                  ),
+                ],
+                const SizedBox(height: 16),
+                if (songs.isEmpty)
+                  const Text(
+                    'Chưa có bài hát khả dụng trong playlist này.',
+                    style: AppTextStyles.subtitle,
+                  )
+                else
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: songs.length,
+                      itemBuilder: (_, i) {
+                        final song = songs[i];
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: song.coverUrl.isNotEmpty
+                                ? CachedNetworkImage(
+                                    imageUrl: song.coverUrl,
+                                    width: 48,
+                                    height: 48,
+                                    fit: BoxFit.cover,
+                                  )
+                                : Container(
+                                    width: 48,
+                                    height: 48,
+                                    color: AppColors.border,
+                                    child: const Icon(Icons.music_note),
+                                  ),
+                          ),
+                          title: Text(
+                            song.title,
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            song.artist,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          onTap: () {
+                            Navigator.of(ctx).pop();
+                            _playSong(songs, i);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -456,6 +613,84 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           );
         },
+      ),
+    );
+  }
+}
+
+class _EditorialBannerCard extends StatelessWidget {
+  const _EditorialBannerCard({
+    required this.editorial,
+    required this.onTap,
+  });
+
+  final EditorialPlaylist editorial;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cover = editorial.coverUrl;
+    return GestureDetector(
+      onTap: onTap,
+      child: SizedBox(
+        width: 280,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: cover != null &&
+                        cover.isNotEmpty &&
+                        (cover.startsWith('http://') ||
+                            cover.startsWith('https://'))
+                    ? CachedNetworkImage(
+                        imageUrl: cover,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        errorWidget: (_, __, ___) => Container(
+                          color: AppColors.surface,
+                          child: const Icon(
+                            Icons.queue_music,
+                            color: AppColors.textSecondary,
+                            size: 40,
+                          ),
+                        ),
+                      )
+                    : Container(
+                        width: double.infinity,
+                        color: AppColors.surface,
+                        child: const Icon(
+                          Icons.queue_music,
+                          color: AppColors.textSecondary,
+                          size: 40,
+                        ),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              editorial.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+              ),
+            ),
+            if (editorial.description.isNotEmpty)
+              Text(
+                editorial.description,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -16,8 +16,10 @@ dependencies:
   firebase_core: ^3.8.0
   firebase_auth: ^5.3.3
   cloud_firestore: ^5.5.0
+  firebase_storage: ^12.3.0
   google_sign_in: ^6.2.2
   firebase_analytics: ^11.2.0  # <-- Hạ cấp bản này xuống để khớp với core 3.8.0
+  image_picker: ^1.1.2
 
   # === CẤU HÌNH MUSIC PLAYER (audio_player_service, player_screen, lyrics_view) ===
   just_audio: ^0.9.42          # phát audio (AudioPlayerService)
@@ -28,6 +30,9 @@ dependencies:
   cached_network_image: ^3.4.1        # ảnh bìa album, có cache (PlayerScreen)
   marquee: ^2.3.0                     # chạy chữ tiêu đề bài hát dài (PlayerScreen)
   palette_generator: ^0.3.3           # lấy màu chủ đạo từ ảnh bìa (PlayerScreen)
+  intl: ^0.19.0                       # format ngày UC-12 User Detail
+  file_picker: ^11.0.2
+  path: ^1.9.1
 
 dev_dependencies:
   flutter_test:

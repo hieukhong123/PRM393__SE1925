@@ -5,6 +5,9 @@ class AppColors {
   static const Color background = Color(0xFF121212);
   static const Color surface = Color(0xFF1E1E1E);
   static const Color primaryGreen = Color(0xFF1ED760); // nút chính
+  static const Color spotifyGreen = Color(0xFF1DB954); // status Active / positive
+  static const Color banRed = Color(0xFFE91429); // Ban / Banned badge
+  static const Color pendingOrange = Color(0xFFFFA500);
   static const Color textPrimary = Color(0xFFFFFFFF);
   static const Color textSecondary = Color(0xFFB3B3B3);
   static const Color border = Color(0xFF535353);

@@ -82,10 +82,11 @@ class NumberedSongTile extends StatelessWidget {
                 ],
               ),
             ),
-            IconButton(
-              icon: const Icon(Icons.more_vert, color: AppColors.textSecondary),
-              onPressed: onMoreTap,
-            ),
+            if (onMoreTap != null)
+              IconButton(
+                icon: const Icon(Icons.more_vert, color: AppColors.textSecondary),
+                onPressed: onMoreTap,
+              ),
           ],
         ),
       ),

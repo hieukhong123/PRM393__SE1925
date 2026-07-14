@@ -62,6 +62,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   _LibraryFilter? _selectedFilter;
   bool _isGridView = false;
+  String? _photoUrl;
 
   String? get _uid => AuthService.instance.currentUser?.uid;
 
@@ -71,8 +72,29 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return name.isNotEmpty ? name[0].toUpperCase() : 'K';
   }
 
-  void _openProfile() {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfileScreen()));
+  @override
+  void initState() {
+    super.initState();
+    _loadPhotoUrl();
+  }
+
+  Future<void> _loadPhotoUrl() async {
+    final authUrl = AuthService.instance.currentUser?.photoURL;
+    final appUser = await AuthService.instance.fetchAppUser();
+    if (!mounted) return;
+    final firestoreUrl = appUser?.photoUrl;
+    setState(() {
+      _photoUrl = (firestoreUrl != null && firestoreUrl.isNotEmpty)
+          ? firestoreUrl
+          : (authUrl != null && authUrl.isNotEmpty ? authUrl : null);
+    });
+  }
+
+  Future<void> _openProfile() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const ProfileScreen()),
+    );
+    await _loadPhotoUrl();
   }
 
   void _openCreatePlaylist() {
@@ -203,10 +225,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
             child: CircleAvatar(
               radius: 16,
               backgroundColor: AppColors.primaryGreen,
-              child: Text(
-                _avatarLetter,
-                style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w800, fontSize: 14),
-              ),
+              backgroundImage:
+                  _photoUrl != null ? NetworkImage(_photoUrl!) : null,
+              child: _photoUrl == null
+                  ? Text(
+                      _avatarLetter,
+                      style: const TextStyle(
+                        color: Colors.black,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                    )
+                  : null,
             ),
           ),
           const SizedBox(width: 12),
