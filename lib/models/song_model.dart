@@ -49,6 +49,17 @@ class SongModel {
   final Duration duration;
   final List<LyricLine> lyrics;
 
+  /// Liên kết tới document trong collection `artists` (nullable — bài hát
+  /// cũ trước khi có tính năng "Nghệ sĩ phổ biến" có thể chưa có field này).
+  final String? artistId;
+
+  /// Liên kết tới document trong collection `albums` (nullable — tương tự).
+  final String? albumId;
+
+  /// Lượt nghe/lượt phát — hiển thị ở danh sách "Phổ biến" của nghệ sĩ.
+  /// Mặc định 0 nếu Firestore chưa có field này.
+  final int playCount;
+
   const SongModel({
     required this.id,
     required this.title,
@@ -57,6 +68,9 @@ class SongModel {
     required this.songUrl,
     required this.duration,
     this.lyrics = const [],
+    this.artistId,
+    this.albumId,
+    this.playCount = 0,
   });
 
   /// Parse 1 [SongModel] từ 1 [DocumentSnapshot] của Firestore.
@@ -68,6 +82,8 @@ class SongModel {
   /// - songUrl    : String (link file audio để stream qua just_audio)
   /// - duration   : number (tổng số giây của bài hát)
   /// - lyrics     : Array<Map> (xem [LyricLine])
+  /// - artistId   : String, optional (liên kết collection `artists`)
+  /// - albumId    : String, optional (liên kết collection `albums`)
   factory SongModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? <String, dynamic>{};
 
@@ -92,6 +108,14 @@ class SongModel {
       parsedLyrics.sort((a, b) => a.time.compareTo(b.time));
     }
 
+    final rawPlayCount = data['playCount'];
+    int playCount = 0;
+    if (rawPlayCount is int) {
+      playCount = rawPlayCount;
+    } else if (rawPlayCount is double) {
+      playCount = rawPlayCount.round();
+    }
+
     return SongModel(
       id: doc.id,
       title: (data['title'] as String?) ?? 'Không rõ tên bài hát',
@@ -100,6 +124,9 @@ class SongModel {
       songUrl: (data['songUrl'] as String?) ?? '',
       duration: Duration(seconds: durationSeconds),
       lyrics: parsedLyrics,
+      artistId: data['artistId'] as String?,
+      albumId: data['albumId'] as String?,
+      playCount: playCount,
     );
   }
 
@@ -110,6 +137,8 @@ class SongModel {
         'songUrl': songUrl,
         'duration': duration.inSeconds,
         'lyrics': lyrics.map((e) => e.toMap()).toList(),
+        if (artistId != null) 'artistId': artistId,
+        if (albumId != null) 'albumId': albumId,
       };
 
   @override
